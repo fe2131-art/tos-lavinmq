@@ -1,0 +1,166 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official LavinMQ image
+    # (cloudamqp/lavinmq on
+    # Docker Hub, the project's
+    # own image), version-pinned
+    # to the 2.12.1 tag for
+    # amd64 and arm64 (verified
+    # from the Docker Hub and
+    # registry APIs), not
+    # latest. The image is
+    # bundled unmodified.
+    # LavinMQ is Apache-2.0
+    # licensed, bundled
+    # dependencies under their
+    # own licences, and the
+    # LavinMQ name is a
+    # trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages). It
+    # is a message queue and
+    # streaming server (AMQP
+    # 0-9-1 / MQTT) in one
+    # container; no external
+    # database is used.
+    image: cloudamqp/lavinmq:2.12.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # /var/lib/lavinmq is the
+    # TOS app data folder and
+    # the image's own data
+    # volume: queues, messages,
+    # users and settings live
+    # there and survive
+    # recreation, together with
+    # initial-password.txt (the
+    # generated administrator
+    # password, see below).
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read them; protect
+    # and back it up. Deleting
+    # the app data folder
+    # deletes them (disclosed
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/var/lib/lavinmq
+    # Management web interface
+    # only (15672 inside the
+    # container) at
+    # http://<NAS>:18399/. The
+    # AMQP port 5672, the MQTT
+    # port and the metrics
+    # endpoint are deliberately
+    # NOT published, so only
+    # the management UI is
+    # reachable from the LAN
+    # in this package; message
+    # clients cannot connect
+    # from outside the NAS.
+    # The upstream default
+    # administrator account
+    # guest/guest is disabled
+    # by the wrapper below: on
+    # first start a random
+    # password is generated
+    # into initial-password.txt
+    # in the app data folder
+    # (data/initial-password.txt)
+    # and only its hash is
+    # passed to the server;
+    # log in as user "guest"
+    # with that password and
+    # change it in the UI. The
+    # HTTP is unencrypted, so
+    # use it only on a trusted
+    # LAN and never expose it
+    # to the internet (see the
+    # .lang, disclosed in all
+    # 26 languages). Only this
+    # one host port is
+    # published.
+    ports:
+      - "18399:15672"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    user: "0:0"
+    # Root is explicit, because
+    # the official image
+    # declares no user and
+    # LavinMQ must start as
+    # root to write its data
+    # folder; there is no
+    # privilege-drop step in
+    # the image. This root
+    # exemption is disclosed
+    # in the .lang in all 26
+    # languages.
+    # Third-party API
+    # disclosure: no external
+    # service is contacted by
+    # default; federation and
+    # shovel links connect only
+    # to brokers the
+    # administrator configures
+    # in the management UI.
+    # This is disclosed in the
+    # .lang in all 26
+    # languages.
+    # Wrapper: on first start
+    # only (no
+    # initial-password.txt
+    # yet), generate a random
+    # 32-hex-character
+    # password into it with
+    # mode 600, so the
+    # upstream guest/guest
+    # default administrator
+    # password never works
+    # from the LAN. On every
+    # start the password is
+    # hashed offline with the
+    # image's own lavinmqctl
+    # hash_password and only
+    # the hash is passed via
+    # --default-password-hash;
+    # an existing
+    # initial-password.txt is
+    # never overwritten, so
+    # the password survives
+    # recreation. Then exec
+    # the image's own
+    # entrypoint command with
+    # its own flags plus the
+    # hash.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /var/lib/lavinmq
+        if [ ! -s /var/lib/lavinmq/initial-password.txt ]; then
+          head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > /var/lib/lavinmq/initial-password.txt
+          chmod 600 /var/lib/lavinmq/initial-password.txt
+        fi
+        hash=$(lavinmqctl hash_password "$(cat /var/lib/lavinmq/initial-password.txt)" | tr -d ' \n')
+        exec /usr/bin/lavinmq -b 0.0.0.0 --default-user-only-loopback=false --default-password-hash "$hash"
+    healthcheck:
+      # TCP connect probe of the
+      # management port with the
+      # image's own bash
+      # /dev/tcp (the image
+      # ships no curl, wget or
+      # python3).
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/15672"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18399
+    protocol: http
