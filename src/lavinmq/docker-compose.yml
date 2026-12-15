@@ -86,18 +86,13 @@ services:
       - "18399:15672"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
-    user: "0:0"
-    # Root is explicit, because
-    # the official image
-    # declares no user and
-    # LavinMQ must start as
-    # root to write its data
-    # folder; there is no
-    # privilege-drop step in
-    # the image. This root
-    # exemption is disclosed
-    # in the .lang in all 26
-    # languages.
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as
+    # the unprivileged uid 1000. The image declares no user and
+    # has no privilege-drop step; all writes land in
+    # /var/lib/lavinmq, the TOS app data folder, which the
+    # installer chowns to this UID. The wrapper execs the
+    # LavinMQ binary directly as this user.
+    user: "1000:1000"
     # Third-party API
     # disclosure: no external
     # service is contacted by
